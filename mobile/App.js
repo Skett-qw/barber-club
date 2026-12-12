@@ -85,8 +85,13 @@ function Club(){
  let body
  if(page===6)return el(Admin,{home})
  if(!page)body=[
- el(ImageBackground,{source:{uri:'https://images.unsplash.com/photo-1621605815971-fbc98d665033?auto=format&fit=crop&w=900&q=85'},style:{height:285,backgroundColor:'#292622',borderRadius:21,overflow:'hidden',justifyContent:'flex-end'}},
- el(View,{style:{backgroundColor:'#0009',padding:20,gap:7}},text('08H — 21H    /    GOIÂNIA',12,gold,'800'),title('Seu horário.\nSeu estilo.'))),
+ el(ImageBackground,{
+   source:require('./assets/barber-cover.png'),resizeMode:'cover',
+   style:{width:'100%',aspectRatio:1,minHeight:280,backgroundColor:'#191510',borderRadius:21,overflow:'hidden',justifyContent:'flex-end'},
+   imageStyle:{borderRadius:21}},
+   el(View,{style:{paddingHorizontal:20,paddingBottom:20,gap:7}},
+     el(Text,{style:{color:'#FFF9ED',fontWeight:'800',fontSize:30,letterSpacing:-1,lineHeight:32,textShadowColor:'#000',textShadowRadius:5,textShadowOffset:{width:0,height:1}}},'Seu horário.\nSeu estilo.'),
+     el(Text,{style:{color:gold,fontWeight:'700',fontSize:12,letterSpacing:1.3}},'GOIÂNIA   ·   08H ÀS 21H'))),
  button('Agendar horário  →',()=>{pick('');choose('');setDay(days[0]);go(1)},true,!ready),
  button('Minhas reservas',()=>go(5),false,!ready),
  text('SERVIÇOS',13,gold,'800'),

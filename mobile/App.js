@@ -62,6 +62,7 @@ function Club(){
  const days=Array.from({length:14},(_,i)=>clock(Date.now()+86400000*i).slice(0,10))
  const home=()=>go(0)
  let body
+ if(page===6)return el(Admin,{home})
  if(!page)body=[
  el(ImageBackground,{source:{uri:'https://images.unsplash.com/photo-1621605815971-fbc98d665033?auto=format&fit=crop&w=900&q=85'},style:{height:285,backgroundColor:'#292622',borderRadius:21,overflow:'hidden',justifyContent:'flex-end'}},
  el(View,{style:{backgroundColor:'#0009',padding:20,gap:7}},text('08H — 21H    /    GOIÂNIA',12,gold,'800'),title('Seu horário.\nSeu estilo.'))),
@@ -69,7 +70,7 @@ function Club(){
  button('Minhas reservas',()=>go(5),false,!ready),
  text('SERVIÇOS',13,gold,'800'),
  ...services.map(s=>button(s,()=>{pick(s);choose('');setDay(days[0]);go(1)},false,!ready)),
- button('Área do barbeiro ↗',()=>Linking.openURL('https://barber-club-admin1.vercel.app/').catch(()=>Alert.alert('Painel indisponível')))]
+ button('Área do barbeiro',()=>go(6))]
  if(page===1)body=[title('Escolha o serviço'),...services.map(s=>button(s,()=>pick(s),s===service)),title('Profissional'),...team.map(b=>button(b,()=>choose(b),barber===b)),button('Ver horários →',()=>go(2),true,!service||!barber)]
  if(page===2)body=[title('Dia e horário'),text(barber+'  ·  '+service,15,gold),
  el(ScrollView,{horizontal:true,contentContainerStyle:{gap:8}},...days.map((d,i)=>button(i?date(d).slice(0,5):'Hoje',()=>setDay(d),day===d))),
@@ -85,4 +86,57 @@ function Club(){
  return el(ScrollView,{key:page,keyboardShouldPersistTaps:'handled',contentContainerStyle:{padding:20,gap:14,paddingBottom:48,maxWidth:620,width:'100%',alignSelf:'center'}},
  el(View,{style:{...row,justifyContent:'space-between'}},text('BARBER  /  CLUB',19,gold,'900'),page>0&&page!==4?button('← Voltar',()=>go(page===5?0:page-1),false,loading):null),
  ...body)
+}
+function Admin({home}){
+ const [email,E]=useState(''),[password,P]=useState(''),[token,T]=useState('')
+ const [items,I]=useState([]),[day,D]=useState(clock().slice(0,10)),[filter,F]=useState('')
+ const [busy,B]=useState(false),running=useRef(false)
+ async function request(path,key,method='GET',data){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000)
+ try{
+ const headers={apikey:'sb_publishable_1VpOqJXqsvrwBqgv6rH8aA_qJ2mY35r','Content-Type':'application/json'}
+ if(key)headers.Authorization='Bearer '+key
+ if(method==='PATCH')headers.Prefer='return=representation'
+ const res=await fetch('https://dfveexkfbiuvvimxkszk.supabase.co/'+path,{headers,method,body:JSON.stringify(data),signal:controller.signal})
+ if(!res.ok)throw Error()
+ return res.status===204?null:res.json()
+ }finally{clearTimeout(timer)}
+ }
+ async function run(fn){
+ if(running.current)return
+ running.current=true;B(true)
+ try{await fn()}catch{Alert.alert('Não foi possível concluir','Confira a conexão e o acesso de administrador. Se a sessão expirou, entre novamente.')}
+ finally{running.current=false;B(false)}
+ }
+ async function load(key,d){
+ const result=await request('rest/v1/bookings?select=id,customer_name,phone,service,barber,appointment_time,status&appointment_date=eq.'+d+'&order=appointment_time.asc',key)
+ I(result);D(d)
+ }
+ async function login(){
+ const auth=await request('auth/v1/token?grant_type=password',null,'POST',{email:email.trim(),password})
+ P('')
+ const allowed=await request('rest/v1/admin_users?select=user_id&user_id=eq.'+encodeURIComponent(auth.user.id),auth.access_token)
+ if(!allowed.some(a=>a.user_id===auth.user.id))throw Error()
+ await load(auth.access_token,day)
+ T(auth.access_token)
+ }
+ function change(item,status){
+ Alert.alert(status==='completed'?'Concluir atendimento?':'Cancelar reserva?',item.customer_name+' · '+date(day)+' · '+item.appointment_time.slice(0,5),[
+ {text:'Voltar'},{text:'Confirmar',onPress:()=>run(async()=>{
+ const result=await request('rest/v1/bookings?id=eq.'+encodeURIComponent(item.id)+'&status=eq.confirmed&select=id,status',token,'PATCH',{status})
+ await load(token,day)
+ if(!result.length)Alert.alert('Reserva já alterada ou sem permissão.')
+ })}])
+ }
+ const shift=n=>run(()=>load(token,new Date(Date.parse(day+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)))
+ const visible=items.filter(i=>!filter||filter===i.barber)
+ return el(ScrollView,{keyboardShouldPersistTaps:'handled',contentContainerStyle:{padding:20,gap:14,paddingBottom:55}},
+ button(token?'Sair da conta':'← Voltar',()=>{if(token)request('auth/v1/logout?scope=local',token,'POST').catch(()=>{});T('');I([]);home()},false,busy),
+ title('Agenda da equipe'),busy?text('Aguarde…',14,gold):null,
+ !token?el(View,{style:{gap:14}},input('E-mail',email,E),el(TextInput,{secureTextEntry:true,value:password,onChangeText:P,placeholder:'Senha',placeholderTextColor:muted,autoCapitalize:'none',style:{...card,color:'white'}}),button('Entrar',()=>run(login),true,busy||!email.trim()||!password)):
+ el(View,{style:{gap:14}},text(date(day),21,gold),el(View,{style:row},button('Anterior',()=>shift(-1),false,busy),button('Atualizar',()=>shift(0),false,busy),button('Próximo',()=>shift(1),false,busy)),
+ el(View,{style:row},...['',...team].map(b=>button(b||'Todos',()=>F(b),filter===b,busy))),
+ text(visible.length+' registros · '+visible.filter(i=>i.status==='completed').length+' concluídos'),
+ ...visible.map(i=>el(View,{style:card,key:i.id},text(i.appointment_time.slice(0,5)+' · '+i.customer_name,18,gold,'700'),text(i.phone),text(i.service),text(i.barber),text(({confirmed:'Confirmado',cancelled:'Cancelado',completed:'Concluído'})[i.status]||i.status,14,muted),
+ i.status==='confirmed'?el(View,{style:row},button('Concluir',()=>change(i,'completed'),true,busy),button('Cancelar',()=>change(i,'cancelled'),false,busy)):null))))
 }

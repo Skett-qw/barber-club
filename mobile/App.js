@@ -49,7 +49,7 @@ const price=s=>s.split(' - ')[1]
 const cut=s=>s.split(' - ')[0]
 function Reveal({children}){
  const fade=useRef(new Animated.Value(0)).current
- useEffect(()=>{const anim=Animated.timing(fade,{toValue:1,duration:260,useNativeDriver:Platform.OS!=='web'});anim.start();return ()=>anim.stop()},[])
+ useEffect(()=>{const anim=Animated.timing(fade,{toValue:1,duration:260,useNativeDriver:Platform.OS!=='web'});anim.start();return ()=>anim.stop()},[fade])
  return el(Animated.View,{style:{opacity:fade,gap:16,transform:[{translateY:fade.interpolate({inputRange:[0,1],outputRange:[8,0]})}]}},children)
 }
 function Club(){
@@ -140,7 +140,7 @@ function Club(){
  if(!page)body=[
  V(split,logo,tap('Minhas reservas',()=>go(5),{padding:11,borderRadius:22,backgroundColor:'#23221F'},ico('calendar',18,paper))),
  el(ImageBackground,{source:cover,resizeMode:'cover',style:{width:'100%',aspectRatio:1.03,minHeight:282,borderRadius:23,overflow:'hidden',backgroundColor:'#241B14',justifyContent:'flex-end'}},
- V({padding:20,gap:6},cap('08H — 21H   /   GOIÂNIA'),
+ V({padding:20,gap:6},cap('DAS 08H ÀS 21H'),
  T('Seu horário.',{fontSize:35,fontFamily:serif,lineHeight:38,letterSpacing:-1}),
  T('Seu estilo.',{fontSize:39,fontFamily:serif,fontStyle:'italic',color:gold,marginTop:-10,lineHeight:44,letterSpacing:-1}))),
  action('Agendar horário',()=>start(),!ready),

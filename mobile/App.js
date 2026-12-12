@@ -1,12 +1,13 @@
 import React,{createElement as el,useEffect,useRef,useState} from 'react'
-import {View,Text,ScrollView,Pressable,TextInput,ImageBackground,StatusBar,Linking,Alert} from 'react-native'
+import {View,Text,ScrollView,Pressable,TextInput,ImageBackground,StatusBar,Image,Platform,Animated,Alert} from 'react-native'
+import {Feather} from '@expo/vector-icons'
 import Storage from '@react-native-async-storage/async-storage'
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context'
 import {clock,slots,rpc,team,services} from './agenda'
 
-const gold='#E6BE78', ink='#101110', muted='#ACA99F'
+const gold='#E6BE78', ink='#0E0E0D', muted='#ACA99F'
 const row={flexDirection:'row',alignItems:'center',gap:10,flexWrap:'wrap'}
-const card={backgroundColor:'#1C1E1D',borderRadius:15,padding:17,gap:9}
+const card={backgroundColor:'#1C1B19',borderRadius:15,padding:17,gap:9}
 const text=(value,size=16,color='#FAF6EC',weight='500')=>el(Text,{style:{color,fontSize:size,fontWeight:weight}},value)
 function button(label,press,active=false,disabled=false){
  return el(Pressable,{key:label,onPress:press,disabled,accessibilityRole:'button',accessibilityState:{disabled,selected:active},
@@ -27,24 +28,51 @@ function periods(hours){
  .map(([name,start,end])=>[name,hours.filter(h=>h>=start&&h<end)])
  .filter(([,times])=>times.length)
 }
+const cover=require('./assets/barber-cover.png')
+const pic=(id,w=320)=>({uri:'https://images.unsplash.com/photo-'+id+'?auto=format&fit=crop&w='+w+'&q=82'})
+const portraits=['1500648767791-00dcc994a43e','1506794778202-cad84cf45f1d','1519085360753-af0119f7cbe7'].map(id=>pic(id,220))
+const photos=[pic('1621605815971-fbc98d665033'),cover,pic('1599351431202-1e0f0137899a'),pic('1622286342621-4bd786c2447c')]
+const line={flexDirection:'row',alignItems:'center',gap:10}
+const split={...line,justifyContent:'space-between'}
+const paper='#F7F1E5',border='#302E29'
+const serif=Platform.select({ios:'Georgia',android:'serif',default:'Georgia, serif'})
+const V=(style,...children)=>el(View,{style},...children)
+const T=(label,style)=>el(Text,{style:{color:paper,...style}},label)
+const cap=(label,color=gold)=>T(label,{fontSize:10,fontWeight:'800',letterSpacing:1.7,color})
+const ico=(name,size=19,color=gold)=>el(Feather,{name,size,color})
+const tap=(key,onPress,style,child,disabled=false)=>el(Pressable,{key,onPress,disabled,accessibilityRole:'button',accessibilityLabel:key,accessibilityState:{disabled},style:({pressed})=>({...style,opacity:disabled?.45:pressed?.68:1})},child)
+const action=(label,onPress,disabled=false)=>tap(label,onPress,{backgroundColor:gold,borderRadius:15,paddingHorizontal:20,paddingVertical:16},V(split,text(label,16,ink,'800'),ico('arrow-up-right',21,ink)),disabled)
+const thumb=(source,width,round=12)=>el(Image,{source,style:{width,height:width,borderRadius:round,backgroundColor:border}})
+const heading=label=>T(label,{fontFamily:serif,fontSize:26,letterSpacing:-.5})
+const strip=(items)=>el(ScrollView,{horizontal:true,showsHorizontalScrollIndicator:false,style:{flexGrow:0,marginHorizontal:-18},contentContainerStyle:{paddingHorizontal:18,gap:11}},...items)
+const price=s=>s.split(' - ')[1]
+const cut=s=>s.split(' - ')[0]
+function Reveal({children}){
+ const fade=useRef(new Animated.Value(0)).current
+ useEffect(()=>{const anim=Animated.timing(fade,{toValue:1,duration:260,useNativeDriver:Platform.OS!=='web'});anim.start();return ()=>anim.stop()},[])
+ return el(Animated.View,{style:{opacity:fade,gap:16,transform:[{translateY:fade.interpolate({inputRange:[0,1],outputRange:[8,0]})}]}},children)
+}
 function Club(){
+ const [other,setOther]=useState({}),[fav,star]=useState(''),[period,filter]=useState('Todos')
  const [page,go]=useState(0),[service,pick]=useState(''),[barber,choose]=useState('')
- const [day,setDay]=useState(clock().slice(0,10)),[hour,time]=useState(''),[hours,list]=useState(null)
+ const [day,setDay]=useState(clock().slice(0,10)),[hour,time]=useState('')
  const [name,setName]=useState(''),[phone,setPhone]=useState(''),[history,save]=useState([])
  const [ready,init]=useState(false),[loading,lock]=useState(false),[revision,reload]=useState(0)
  const guard=useRef(false)
+ useEffect(()=>{Storage.getItem('club-fav').then(v=>{if(team.includes(v))star(v)}).catch(()=>{})},[])
  useEffect(()=>{Storage.getItem('club-v1').then(raw=>{
  if(raw){const p=JSON.parse(raw);setName(p.name);setPhone(p.phone);save(p.history)}
  }).catch(()=>Alert.alert('Perfil local indisponível')).finally(()=>init(true))},[])
  useEffect(()=>{
  if(page!==2)return
  let live=true
- list(null);time('')
- rpc('get_booked_times',{p_barber:barber,p_date:day}).then(rows=>{
- if(live)list(slots(day,rows))
- }).catch(()=>{if(live)list(false)})
+ setOther({});filter('Todos');time('')
+ team.forEach(b=>rpc('get_booked_times',{p_barber:b,p_date:day}).then(rows=>{
+ if(live){const free=slots(day,rows);setOther(prev=>({...prev,[b]:free}))}
+ }).catch(()=>{if(live)setOther(prev=>({...prev,[b]:false}))}))
  return ()=>{live=false}
- },[page,day,barber,revision])
+ },[page,day,revision])
+ const hours=other[barber]??null
  async function persist(items,n=name,p=phone){
  save(items)
  try{await Storage.setItem('club-v1',JSON.stringify({name:n,phone:p,history:items}))}
@@ -63,61 +91,101 @@ function Club(){
  await persist([{barber,service,day,hour},...history].slice(0,30))
  go(4)
  }catch(e){
- go(2)
+ setOther({});go(2)
  Alert.alert(e.message==='busy'?'Escolha outro horário':'Confirmação indisponível',e.message==='busy'?'Este horário não está mais disponível.':'Confira com a barbearia antes de tentar novamente.')
  }finally{lock(false);guard.current=false}
  }
- const summary=({barber,service,day,hour},i=0)=>el(View,{style:card,key:i},text(date(day)+'  ·  '+hour,20,gold,'800'),text(service),text(barber,15,muted))
  const days=Array.from({length:14},(_,i)=>clock(Date.now()+86400000*i).slice(0,10))
  const home=()=>go(0)
  function repeat(item){
    pick(services.includes(item.service)?item.service:'')
    choose(team.includes(item.barber)?item.barber:'')
-   setDay(days[0]);time('');list(null);go(1)
+   setDay(days[0]);time('');setOther({});go(1)
  }
  function selectDay(d){
    if(day===d)return
-   list(null);time('');setDay(d)
+   setOther({});time('');setDay(d)
  }
  const currentHours=Array.isArray(hours)?hours.filter(h=>day+'T'+h>clock()):[]
  const dayIndex=days.indexOf(day)
  const nextDay=days[dayIndex+1]
- let body
+ const start=(s='',b=fav)=>{pick(s);choose(b);setDay(days[0]);time('');setOther({});go(1)}
+ const toggle=b=>{const v=fav===b?'':b;star(v);Storage.setItem('club-fav',v).catch(()=>Alert.alert('Favorito salvo apenas nesta sessão'))}
+ const logo=V(line,V({width:37,height:37,borderRadius:20,borderWidth:1,borderColor:gold,alignItems:'center',justifyContent:'center'},ico('scissors',19)),
+ V({gap:1},T('BARBER CLUB',{fontSize:16,fontWeight:'900',letterSpacing:1.1}),cap('GOIÂNIA  /  GO',muted)))
+ const section=(label,more,fn)=>V({...split,marginTop:5},heading(label),more?tap(more,fn,{paddingVertical:9},text(more,13,gold,'700')):null)
+ const crew=(selecting)=>team.map((b,i)=>{
+ const chosen=selecting&&b===barber
+ return el(View,{key:b,style:{...line,borderRadius:18,padding:11,borderWidth:1,borderColor:chosen?gold:border,backgroundColor:chosen?'#282217':'#181816'}},
+ tap(b,()=>selecting?choose(b):start('',b),{flex:1},V(line,thumb(portraits[i],49,25),V({flex:1,gap:5},text(b,15,paper,'700'),text(chosen?'Selecionado':selecting?'Selecionar':'Ver agenda →',13,chosen?gold:muted)))),
+ tap((fav===b?'Remover favorito ':'Favoritar ')+b,()=>toggle(b),{padding:10},fav===b?text('★',22,gold):ico('star',19,muted)))
+ })
+ const tiles=services.map((s,i)=>tap(s,()=>start(s),{width:151,backgroundColor:'#1B1A18',borderRadius:17,overflow:'hidden'},
+ V({},el(Image,{source:photos[i],style:{height:111,width:'100%',backgroundColor:border}}),
+ V({padding:12,gap:8},text(cut(s),14,paper,'700'),V(split,text(price(s),15,gold,'800'),ico('arrow-up-right',16))))))
+ const choices=services.map((s,i)=>tap(s,()=>pick(s),{borderRadius:16,padding:10,borderWidth:1,borderColor:s===service?gold:border,backgroundColor:s===service?'#282217':'#181816'},
+ V(line,thumb(photos[i],44),V({flex:1,gap:4},text(cut(s),15,paper,'700'),text(price(s),14,gold,'700')),ico(s===service?'check-circle':'circle',19,s===service?gold:muted))))
+ const back=()=>{if(page===2)setOther({});go(page===5||page===7||page===4?0:page-1)}
+ const progress=V({gap:12},V(split,tap('Voltar',back,{paddingVertical:10,paddingRight:18},ico('arrow-left',23,paper),loading),cap('RESERVA   /   0'+page+' DE 03')),
+ V({flexDirection:'row',gap:5},...[1,2,3].map(n=>el(View,{key:n,style:{height:3,flex:1,borderRadius:2,backgroundColor:n<=page?gold:border}}))))
+ const ticket=(item,i)=>el(View,{key:i,style:{...card,padding:19,borderColor:border,borderWidth:1,gap:14}},
+ V(split,cap('BARBER CLUB'),ico('scissors')),
+ V(split,text(date(item.day),19,paper,'700'),text(item.hour,23,gold,'800')),
+ V({borderTopWidth:1,borderColor:'#474238',borderStyle:'dashed'}),
+ V(split,text(cut(item.service),15),text(price(item.service),15,gold,'800')),
+ V(line,thumb(portraits[team.indexOf(item.barber)]||cover,32,16),text(item.barber,14,muted)))
+ const nav=(n,label,icon,fn)=>tap(label,fn,{alignItems:'center',gap:5,flex:1,paddingVertical:10},V({alignItems:'center',gap:5},ico(icon,20,page===n?gold:muted),text(label,11,page===n?gold:muted,'700')),loading)
+ let body,footer=null
  if(page===6)return el(Admin,{home})
  if(!page)body=[
- el(ImageBackground,{
-   source:require('./assets/barber-cover.png'),resizeMode:'cover',
-   style:{width:'100%',aspectRatio:1,minHeight:280,backgroundColor:'#191510',borderRadius:21,overflow:'hidden',justifyContent:'flex-end'},
-   imageStyle:{borderRadius:21}},
-   el(View,{style:{paddingHorizontal:20,paddingBottom:20,gap:7}},
-     el(Text,{style:{color:'#FFF9ED',fontWeight:'800',fontSize:30,letterSpacing:-1,lineHeight:32,textShadowColor:'#000',textShadowRadius:5,textShadowOffset:{width:0,height:1}}},'Seu horário.\nSeu estilo.'),
-     el(Text,{style:{color:gold,fontWeight:'700',fontSize:12,letterSpacing:1.3}},'GOIÂNIA   ·   08H ÀS 21H'))),
- button('Agendar horário  →',()=>{pick('');choose('');setDay(days[0]);go(1)},true,!ready),
- button('Minhas reservas',()=>go(5),false,!ready),
- text('SERVIÇOS',13,gold,'800'),
- ...services.map(s=>button(s,()=>{pick(s);choose('');setDay(days[0]);go(1)},false,!ready)),
- button('Área do barbeiro',()=>go(6))]
- if(page===1)body=[title('Escolha o serviço'),...services.map(s=>button(s,()=>pick(s),s===service)),title('Profissional'),...team.map(b=>button(b,()=>choose(b),barber===b)),button('Ver horários →',()=>{list(null);go(2)},true,!service||!barber)]
- if(page===2)body=[title('Dia e horário'),text(barber+'  ·  '+service,15,gold),
- el(ScrollView,{horizontal:true,contentContainerStyle:{gap:8}},...days.map((d,i)=>button(dayLabel(d,i),()=>selectDay(d),day===d))),
- text(date(day)+'  ·  Horário de Brasília',14,muted),
- hours===null?text('Consultando agenda…'):hours===false?text('Não foi possível consultar a agenda.'):currentHours.length?el(View,{style:{gap:20}},...periods(currentHours).map(([part,times])=>
- el(View,{key:part,style:{gap:10}},
- text(part+'  ·  '+times.length+(times.length===1?' horário':' horários'),16,gold,'700'),
- el(View,{style:row},...times.map(h=>button(h,()=>{
+ V(split,logo,tap('Minhas reservas',()=>go(5),{padding:11,borderRadius:22,backgroundColor:'#23221F'},ico('calendar',18,paper))),
+ el(ImageBackground,{source:cover,resizeMode:'cover',style:{width:'100%',aspectRatio:1.03,minHeight:282,borderRadius:23,overflow:'hidden',backgroundColor:'#241B14',justifyContent:'flex-end'}},
+ V({padding:20,gap:6},cap('08H — 21H   /   GOIÂNIA'),
+ T('Seu horário.',{fontSize:35,fontFamily:serif,lineHeight:38,letterSpacing:-1}),
+ T('Seu estilo.',{fontSize:39,fontFamily:serif,fontStyle:'italic',color:gold,marginTop:-10,lineHeight:44,letterSpacing:-1}))),
+ action('Agendar horário',()=>start(),!ready),
+ history.length?tap('Repetir atendimento',()=>repeat(history[0]),{paddingVertical:6},V(line,ico('rotate-ccw',16),text('Repetir último atendimento',14,gold,'700'))):null,
+ section('Serviços','Ver todos →',()=>start()),strip(tiles),
+ section('Barbeiros','Ver equipe →',()=>go(7)),...crew(false)]
+ if(page===7)body=[logo,heading('Nossa equipe'),text('Marque a estrela para deixar seu barbeiro selecionado nas próximas reservas.',14,muted),...crew(false),button('Área do barbeiro',()=>go(6))]
+ if(page===1){
+ body=[progress,heading('Qual é o seu estilo?'),...choices,section('Com quem?'),...crew(true)]
+ footer=action(service?'Ver horários   ·   '+price(service):'Ver horários',()=>{setOther({});go(2)},!service||!barber)
+ }
+ if(page===2){
+ const groups=periods(currentHours)
+ const visibleGroups=groups.some(([p])=>p===period)?groups.filter(([p])=>p===period):groups
+ body=[progress,heading('Dia e horário'),text(service,15,gold,'700'),
+ strip(days.map((d,i)=>tap(dayLabel(d,i),()=>selectDay(d),{padding:12,borderRadius:15,backgroundColor:day===d?gold:'#22211F'},V({gap:7,alignItems:'center'},text(dayLabel(d,i).split(' · ')[0],12,day===d?ink:muted,'700'),text(date(d).slice(0,5),15,day===d?ink:paper,'800'))))),
+ cap('PRÓXIMA VAGA  /  '+date(day).slice(0,5)),
+ strip(team.map((b,i)=>{
+ const free=other[b],next=free&&free.find(h=>day+'T'+h>clock())
+ return tap(b,()=>{choose(b);filter('Todos')},{padding:12,borderRadius:16,borderWidth:1,borderColor:b===barber?gold:border,backgroundColor:b===barber?'#282217':'#191917'},
+ V({gap:7,alignItems:'center',minWidth:70},thumb(portraits[i],39,21),text(b.split(' ')[0],13),text(free===false?'Erro':!free?'...':next||'Lotado',15,gold,'800')))
+ })),
+ V(split,text(barber,16,paper,'700'),tap('Atualizar',()=>reload(x=>x+1),{padding:8},ico('refresh-cw',17))),
+ hours===null?text('Consultando a agenda…'):hours===false?button('Tentar novamente',()=>reload(x=>x+1)):!groups.length?V(card,text('Sem horários livres neste dia.'),nextDay?button('Ver '+date(nextDay).slice(0,5),()=>selectDay(nextDay),true):null):
+ V({gap:16},strip(['Todos',...groups.map(([p])=>p)].map(p=>button(p,()=>filter(p),period===p))),
+ ...visibleGroups.map(([part,times])=>el(View,{key:part,style:{gap:12}},cap(part.toUpperCase()),V(row,...times.map(h=>button(h,()=>{
  if(day+'T'+h<=clock()){reload(x=>x+1);return}
  time(h);go(3)
- })))))):el(View,{style:card},text('Sem horários livres neste dia.'),nextDay?button('Ver '+date(nextDay).slice(0,5)+' →',()=>selectDay(nextDay),true):null),
- button('Atualizar horários',()=>reload(x=>x+1))]
- if(page===3)body=[title('Confira a reserva'),summary({barber,service,day,hour}),el(View,{pointerEvents:loading?'none':'auto',style:{gap:12}},input('Nome completo',name,setName),input('WhatsApp com DDD',phone,setPhone,true)),
- text('Ao confirmar, seus dados serão enviados à barbearia. Seu perfil e o comprovante ficarão salvos neste aparelho.',14,muted),
- button(loading?'Confirmando…':'Confirmar agendamento',confirm,true,loading||!valid)]
- if(page===4)body=[text('✓',56,gold),title('Horário confirmado!'),summary({barber,service,day,hour}),button('Voltar ao início',home,true)]
- if(page===5)body=[title('Minhas reservas'),text('Comprovantes deste aparelho. Cancelamentos posteriores não aparecem aqui.',15,muted),...(history.length?history.map((item,i)=>el(View,{key:i,style:{gap:6}},summary(item),button('Agendar novamente →',()=>repeat(item)))):[text('Nenhuma reserva salva.')]),
+ })))))),
+ text('Horário de Brasília',13,muted)]
+ }
+ if(page===3)body=[progress,heading('Confira sua reserva'),ticket({day,hour,barber,service},0),
+ el(View,{pointerEvents:loading?'none':'auto',style:{gap:12}},input('Nome completo',name,setName),input('WhatsApp com DDD',phone,setPhone,true)),
+ text('Ao confirmar, seus dados serão enviados à barbearia. Seu perfil e comprovante ficarão neste aparelho.',14,muted),
+ action(loading?'Confirmando…':'Confirmar agendamento',confirm,loading||!valid)]
+ if(page===4)body=[ico('check-circle',46),heading('Horário confirmado!'),ticket({day,hour,barber,service},0),action('Voltar ao início',home)]
+ if(page===5)body=[logo,heading('Minhas reservas'),text('Comprovantes salvos neste aparelho. Cancelamentos posteriores não aparecem aqui.',14,muted),
+ ...(history.length?history.map((item,i)=>el(View,{key:i,style:{gap:6}},ticket(item,i),button('Agendar novamente →',()=>repeat(item)))):[V({...card,gap:16},ico('calendar',30),text('Você ainda não tem reservas salvas.'),action('Escolher horário',()=>start()))]),
  button('Apagar dados locais',()=>Alert.alert('Limpar perfil e comprovantes?','As reservas na barbearia serão mantidas.',[{text:'Voltar'},{text:'Apagar',onPress:()=>{setName('');setPhone('');persist([],'','')}}]))]
- return el(ScrollView,{key:page,keyboardShouldPersistTaps:'handled',contentContainerStyle:{padding:20,gap:14,paddingBottom:48,maxWidth:620,width:'100%',alignSelf:'center'}},
- el(View,{style:{...row,justifyContent:'space-between'}},text('BARBER  /  CLUB',19,gold,'900'),page>0&&page!==4?button('← Voltar',()=>go(page===5?0:page-1),false,loading):null),
- ...body)
+ const tabs=[0,5,7].includes(page)
+ return V({flex:1,width:'100%',maxWidth:580,alignSelf:'center'},
+ el(ScrollView,{key:page,keyboardShouldPersistTaps:'handled',showsVerticalScrollIndicator:false,contentContainerStyle:{padding:18,paddingBottom:28}},el(Reveal,null,...body)),
+ footer?V({padding:14,borderTopWidth:1,borderColor:border},footer):null,
+ tabs?V({...line,gap:0,paddingTop:3,paddingBottom:3,borderTopWidth:1,borderColor:border,backgroundColor:'#171715'},
+ nav(0,'Início','home',home),nav(1,'Agendar','scissors',()=>start()),nav(5,'Reservas','calendar',()=>go(5)),nav(7,'Equipe','users',()=>go(7))):null)
 }
 function Admin({home}){
  const [email,E]=useState(''),[password,P]=useState(''),[token,T]=useState('')

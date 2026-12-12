@@ -24,7 +24,7 @@ function dayLabel(day,index){
  return (index===0?'Hoje':index===1?'Amanhã':weekday)+' · '+date(day).slice(0,5)
 }
 function periods(hours){
- return [['Manhã','08:00','12:00'],['Tarde','12:00','18:00'],['Noite','18:00','21:01']]
+ return [['Manhã','08:00','12:00'],['Tarde','12:00','18:00'],['Noite','18:00','20:01']]
  .map(([name,start,end])=>[name,hours.filter(h=>h>=start&&h<end)])
  .filter(([,times])=>times.length)
 }
@@ -66,7 +66,7 @@ function Club(){
  useEffect(()=>{
  if(page!==2)return
  let live=true
- setOther({});filter('Todos');time('')
+ setOther({});time('')
  team.forEach(b=>rpc('get_booked_times',{p_barber:b,p_date:day}).then(rows=>{
  if(live){const free=slots(day,rows);setOther(prev=>({...prev,[b]:free}))}
  }).catch(()=>{if(live)setOther(prev=>({...prev,[b]:false}))}))
@@ -140,7 +140,7 @@ function Club(){
  if(!page)body=[
  V(split,logo,tap('Minhas reservas',()=>go(5),{padding:11,borderRadius:22,backgroundColor:'#23221F'},ico('calendar',18,paper))),
  el(ImageBackground,{source:cover,resizeMode:'cover',style:{width:'100%',aspectRatio:1.03,minHeight:282,borderRadius:23,overflow:'hidden',backgroundColor:'#241B14',justifyContent:'flex-end'}},
- V({padding:20,gap:6},cap('DAS 08H ÀS 21H'),
+ V({padding:20,gap:6},cap('DAS 08H ÀS 20H'),
  T('Seu horário.',{fontSize:35,fontFamily:serif,lineHeight:38,letterSpacing:-1}),
  T('Seu estilo.',{fontSize:39,fontFamily:serif,fontStyle:'italic',color:gold,marginTop:-10,lineHeight:44,letterSpacing:-1}))),
  action('Agendar horário',()=>start(),!ready),
@@ -150,11 +150,11 @@ function Club(){
  if(page===7)body=[logo,heading('Nossa equipe'),text('Marque a estrela para deixar seu barbeiro selecionado nas próximas reservas.',14,muted),...crew(false),button('Área do barbeiro',()=>go(6))]
  if(page===1){
  body=[progress,heading('Qual é o seu estilo?'),...choices,section('Com quem?'),...crew(true)]
- footer=action(service?'Ver horários   ·   '+price(service):'Ver horários',()=>{setOther({});go(2)},!service||!barber)
+ footer=action(service?'Ver horários   ·   '+price(service):'Ver horários',()=>{setOther({});filter('Todos');go(2)},!service||!barber)
  }
  if(page===2){
  const groups=periods(currentHours)
- const visibleGroups=groups.some(([p])=>p===period)?groups.filter(([p])=>p===period):groups
+ const visibleGroups=period==='Todos'?groups:groups.filter(([p])=>p===period)
  body=[progress,heading('Dia e horário'),text(service,15,gold,'700'),
  strip(days.map((d,i)=>tap(dayLabel(d,i),()=>selectDay(d),{padding:12,borderRadius:15,backgroundColor:day===d?gold:'#22211F'},V({gap:7,alignItems:'center'},text(dayLabel(d,i).split(' · ')[0],12,day===d?ink:muted,'700'),text(date(d).slice(0,5),15,day===d?ink:paper,'800'))))),
  cap('PRÓXIMA VAGA  /  '+date(day).slice(0,5)),
@@ -164,13 +164,14 @@ function Club(){
  V({gap:7,alignItems:'center',minWidth:70},thumb(portraits[i],39,21),text(b.split(' ')[0],13),text(free===false?'Erro':!free?'...':next||'Lotado',15,gold,'800')))
  })),
  V(split,text(barber,16,paper,'700'),tap('Atualizar',()=>reload(x=>x+1),{padding:8},ico('refresh-cw',17))),
- hours===null?text('Consultando a agenda…'):hours===false?button('Tentar novamente',()=>reload(x=>x+1)):!groups.length?V(card,text('Sem horários livres neste dia.'),nextDay?button('Ver '+date(nextDay).slice(0,5),()=>selectDay(nextDay),true):null):
- V({gap:16},strip(['Todos',...groups.map(([p])=>p)].map(p=>button(p,()=>filter(p),period===p))),
+ hours===null?text('Consultando a agenda…'):hours===false?button('Tentar novamente',()=>reload(x=>x+1)): 
+ V({gap:16},V({...line,gap:4},...['Todos','Manhã','Tarde','Noite'].map(p=>tap(p,()=>filter(p),{flex:1,paddingVertical:13,alignItems:'center',borderRadius:12,backgroundColor:p===period?gold:'#222423'},text(p,13,p===period?ink:paper,'700')))),
+ !visibleGroups.length?V(card,text(period==='Manhã'&&day===days[0]&&clock().slice(11)>='12:00'?'A manhã de hoje já terminou.':period==='Todos'?'Sem horários livres neste dia.':'Sem vagas neste período.',15),nextDay?button('Ver '+(period==='Manhã'?'manhã de ':'')+date(nextDay).slice(0,5)+' →',()=>selectDay(nextDay),true):null):null,
  ...visibleGroups.map(([part,times])=>el(View,{key:part,style:{gap:12}},cap(part.toUpperCase()),V(row,...times.map(h=>button(h,()=>{
  if(day+'T'+h<=clock()){reload(x=>x+1);return}
  time(h);go(3)
  })))))),
- text('Horário de Brasília',13,muted)]
+ text('08:00 às 20:00 · Horário de Brasília',13,muted)]
  }
  if(page===3)body=[progress,heading('Confira sua reserva'),ticket({day,hour,barber,service},0),
  el(View,{pointerEvents:loading?'none':'auto',style:{gap:12}},input('Nome completo',name,setName),input('WhatsApp com DDD',phone,setPhone,true)),

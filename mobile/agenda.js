@@ -5,7 +5,7 @@ export function clock(ms=Date.now()){
 }
 export function slots(day,rows,now=clock()){
  const busy=new Set(rows.map(r=>r.appointment_time.slice(0,5)))
- return Array.from({length:53},(_,i)=>new Date((480+15*i)*60000).toISOString().slice(11,16))
+ return Array.from({length:49},(_,i)=>new Date((480+15*i)*60000).toISOString().slice(11,16))
  .filter(h=>day+'T'+h>now&&!busy.has(h))
 }
 export async function rpc(name,args){
